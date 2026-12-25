@@ -1,0 +1,10 @@
+The sample has 4663 daily returns from 26 September 2007 to 31 August 2026, and the out-of-sample period has 3403 days starting 08 November 2012. Marginals and copulas are re-estimated every 5 trading day(s) with 10,000 scenarios. The GARCH optimiser failed to converge in 0 of 13620 fits; those used a constant mean and variance.
+
+In the full sample, excess kurtosis ranges from 5.7 to 13.1, so every series is far from normal (Table~\ref{tab:desc}). The Student-t copula has the lowest AIC (Table~\ref{tab:copfit}).
+
+\paragraph{GMV portfolios.} With daily rebalancing, 15 of the 15 forecasting strategies end with more wealth than the historical benchmark (0 after transaction costs), 0 have a lower standard deviation and 0 have a higher first percentile, meaning a milder left tail. The highest final wealth belongs to ARMA-GARCH-EVT Student-t (919, against 613 for the benchmark and 754 for equal weights). The lowest standard deviation belongs to Historical (0.944\%, benchmark 0.944\%).
+
+\paragraph{Min-CVaR portfolios.} With daily rebalancing, 15 of the 15 forecasting strategies end with more wealth than the historical benchmark (0 after transaction costs), 0 have a lower standard deviation and 10 have a higher first percentile, meaning a milder left tail. The highest final wealth belongs to ARMA-GARCH-EVT Gaussian (1125, against 605 for the benchmark and 754 for equal weights). The lowest standard deviation belongs to Historical (0.946\%, benchmark 0.946\%).
+
+\paragraph{CET portfolios.} With daily rebalancing, 14 of the 15 forecasting strategies end with more wealth than the historical benchmark (1 after transaction costs), 4 have a lower standard deviation and 4 have a higher first percentile, meaning a milder left tail. The highest final wealth belongs to ARMA-GARCH-EVT Gumbel (4284, against 577 for the benchmark and 754 for equal weights). The lowest standard deviation belongs to GARCH-EVT Clayton (1.034\%, benchmark 1.043\%).
+

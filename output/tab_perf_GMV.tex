@@ -1,0 +1,31 @@
+\begin{table}[H]
+\centering
+\small
+\caption{Out-of-sample performance of GMV portfolios, daily rebalancing}\label{tab:perfGMV}
+\resizebox{\ifdim\width>\textwidth\textwidth\else\width\fi}{!}{%
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Strategy & Return & SD & P1 & P99 & Sharpe & Max DD & Wealth & Turnover & Net wealth \\
+\midrule
+Historical & 14.38 & 0.944 & -2.184 & 2.202 & 0.90 & 29.9 & 613 & 1.2 & 603 \\
+ARMA-GARCH-EVT Gaussian & 17.57 & 0.947 & -2.201 & 2.421 & 1.08 & 29.5 & 889 & 44.9 & 485 \\
+ARMA-GARCH-EVT Student-t & 17.85 & 0.948 & -2.208 & 2.428 & 1.09 & 29.3 & 919 & 45.7 & 496 \\
+ARMA-GARCH-EVT Clayton & 17.48 & 0.959 & -2.263 & 2.452 & 1.06 & 31.8 & 881 & 41.5 & 503 \\
+ARMA-GARCH-EVT Frank & 17.85 & 0.957 & -2.256 & 2.430 & 1.08 & 31.5 & 919 & 43.0 & 514 \\
+ARMA-GARCH-EVT Gumbel & 17.63 & 0.967 & -2.311 & 2.581 & 1.06 & 32.3 & 896 & 47.9 & 470 \\
+GARCH-EVT Gaussian & 17.33 & 0.947 & -2.203 & 2.471 & 1.06 & 33.8 & 866 & 37.5 & 522 \\
+GARCH-EVT Student-t & 17.38 & 0.948 & -2.221 & 2.502 & 1.07 & 33.6 & 871 & 38.3 & 519 \\
+GARCH-EVT Clayton & 17.17 & 0.954 & -2.265 & 2.512 & 1.05 & 35.1 & 850 & 34.8 & 531 \\
+GARCH-EVT Frank & 17.33 & 0.956 & -2.278 & 2.577 & 1.05 & 35.5 & 865 & 36.0 & 532 \\
+GARCH-EVT Gumbel & 17.13 & 0.965 & -2.271 & 2.629 & 1.03 & 36.3 & 846 & 40.2 & 492 \\
+GARCH-STD Gaussian & 16.81 & 0.946 & -2.191 & 2.475 & 1.03 & 34.5 & 815 & 37.4 & 492 \\
+GARCH-STD Student-t & 17.25 & 0.947 & -2.231 & 2.439 & 1.06 & 34.6 & 858 & 38.2 & 512 \\
+GARCH-STD Clayton & 17.15 & 0.953 & -2.241 & 2.496 & 1.05 & 35.8 & 848 & 34.3 & 534 \\
+GARCH-STD Frank & 17.21 & 0.951 & -2.254 & 2.527 & 1.05 & 35.6 & 854 & 34.2 & 538 \\
+GARCH-STD Gumbel & 17.09 & 0.959 & -2.269 & 2.588 & 1.04 & 36.5 & 842 & 37.9 & 505 \\
+Equal weight (1/N) & 16.14 & 1.015 & -2.533 & 2.627 & 0.93 & 34.4 & 754 & 0.0 & 754 \\
+NIFTY 50 index & 11.17 & 1.016 & -2.673 & 2.493 & 0.66 & 38.4 & 418 & 0.0 & 418 \\
+\bottomrule
+\end{tabular}}
+\par\smallskip{\footnotesize Return: annualised, \%. SD, P1, P99: daily, \%. Max DD: maximum drawdown, \%. Wealth: value of an initial 100. Turnover: annual, in units of portfolio value. Net wealth: after 10 basis points per unit traded.}
+\end{table}
