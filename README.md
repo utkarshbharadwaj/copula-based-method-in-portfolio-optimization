@@ -6,7 +6,7 @@
 
 ## Overview
 
-This repository contains an empirical replication and extension of the methodology proposed by **Sahamkhadam, Stephan and Östermark (2018)**, published in the *International Journal of Finance & Economics* (Volume 34, Issue 3).
+This repository contains an empirical replication and extension of the methodology proposed by **Sahamkhadam, Stephan and Östermark (2018)**, published in the *International Journal of Forecasting* (Volume 34, Issue 3).
 
 The project investigates the application of **Extreme Value Theory (EVT) and Copula Models to portfolio optimization**, with an empirical implementation using selected stocks from the Indian equity market.
 
@@ -632,7 +632,7 @@ A few considerations are important when interpreting the results:
 
 ## References
 
-Sahamkhadam, M., Stephan, A. and Östermark, R. (2018). Research article on copula-based portfolio optimization. *International Journal of Finance & Economics*, 34(3).
+Sahamkhadam, M., Stephan, A. and Östermark, R. (2018). Portfolio optimization based on GARCH-EVT-Copula forecasting models. *International Journal of Forecasting*, 34(3), 497-506.
 
 The original paper provides the methodological foundation for the empirical framework implemented in this repository.
 
