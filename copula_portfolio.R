@@ -1,38 +1,27 @@
-## =====================================================================
-## GARCH-EVT-copula portfolio optimisation on NIFTY 50 stocks
-## Replication of Sahamkhadam, Stephan & Ostermark (2018), IJF 34(3)
-##
-## Run from the folder that contains main.tex:   Rscript copula_portfolio.R
-## Outputs (tables, figures, text used by main.tex) go to ./output
-## Finished blocks are cached in ./cache, so an interrupted run resumes.
-## =====================================================================
-
 # install.packages(c("rugarch","spd","copula","quantmod","quadprog","lpSolve"))
 suppressPackageStartupMessages({
   library(rugarch); library(spd); library(copula)
   library(quadprog); library(lpSolve); library(parallel)
 })
 
-## ---------- 0. Settings ----------------------------------------------
 env <- function(x, d) as.numeric(Sys.getenv(x, d))
 CFG <- list(
   tickers = c("RELIANCE.NS","HDFCBANK.NS","ICICIBANK.NS","INFY.NS","TCS.NS",
               "ITC.NS","LT.NS","SBIN.NS","HINDUNILVR.NS","BHARTIARTL.NS"),
   index   = "^NSEI",
-  from    = "2007-09-25", to = "2026-09-01",   # period of the Yahoo link
-  window  = 1260,                              # estimation window (paper)
-  nsim    = env("NSIM", 10000),                # simulated scenarios (paper)
-  refit   = env("REFIT", 5),                   # re-estimate every k days (paper: 1)
-  beta    = 0.90,                              # CVaR level (paper)
-  tail    = 0.10,                              # EVT tail fraction (paper)
-  cost    = 0.0010,                            # 10 bp per unit traded (extension)
+  from    = "2007-09-25", to = "2026-09-01",
+  window  = 1260,  # as in the paper
+  nsim    = env("NSIM", 10000),
+  refit   = env("REFIT", 5),  # paper refits daily
+  beta    = 0.90,
+  tail    = 0.10,
+  cost    = 0.0010,  # 10 bp
   cores   = env("CORES", max(1, detectCores() - 1)),
   seed    = 2026
 )
 dir.create("data",   showWarnings = FALSE)
 dir.create("output", showWarnings = FALSE)
 
-## ---------- 1. Data ---------------------------------------------------
 get_prices <- function() {
   if (file.exists("data/prices.csv"))
     return(read.csv("data/prices.csv", check.names = FALSE))
@@ -61,9 +50,9 @@ S <- as.matrix(P[, CFG$tickers])
 keep <- complete.cases(S) & rowSums(S <= 0, na.rm = TRUE) == 0
 idx <- zoo::na.locf(P[[CFG$index]], na.rm = FALSE)[keep]
 S <- S[keep, ]; dates <- as.Date(P$Date[keep])
-R <- 100 * diff(log(S))                 # daily log returns in percent
+R <- 100 * diff(log(S))  # log returns in %
 dates <- dates[-1]
-## drop non-trading rows that Yahoo fills with the previous price
+# Yahoo repeats the last price on holidays
 live <- rowSums(R != 0) > 0
 R <- R[live, ]; dates <- dates[live]
 idx_ret <- diff(log(idx))[live] * 100
@@ -78,13 +67,11 @@ if (nrow(big)) {
 }
 cat("Returns:", n, "days,", format(dates[1]), "to", format(dates[n]), "\n")
 
-## ---------- 2. Marginal models ---------------------------------------
 spec_of <- function(arma, dist) ugarchspec(
   variance.model = list(model = "sGARCH", garchOrder = c(1, 1)),
   mean.model = list(armaOrder = if (arma) c(1, 1) else c(0, 0), include.mean = TRUE),
   distribution.model = dist)
 
-## GARCH(1,1) with Student-t errors; ARMA(1,1)-GARCH(1,1) with normal errors
 SPECS <- list(garch = spec_of(FALSE, "std"), arma = spec_of(TRUE, "norm"))
 
 fit_garch <- function(x, spec) {
@@ -95,7 +82,7 @@ fit_garch <- function(x, spec) {
     cf <- coef(f)
     z <- as.numeric(residuals(f, standardize = TRUE))
     e <- as.numeric(residuals(f)); s <- as.numeric(sigma(f))
-  } else {                                   # fallback: constant mean and variance
+  } else {
     cf <- c(mu = mean(x), omega = var(x), alpha1 = 0, beta1 = 0, shape = 8)
     e <- x - mean(x); s <- rep(sd(x), length(x)); z <- e / s
   }
@@ -106,8 +93,7 @@ fit_garch <- function(x, spec) {
        shape = if ("shape" %in% names(cf)) unname(cf["shape"]) else NA)
 }
 
-## one-step-ahead mean and volatility for days (end of window + 1 ... + k),
-## updating the recursion with realised returns while parameters stay fixed
+# one-step forecasts, parameters held fixed within a block
 forecast_path <- function(m, x_window, x_new) {
   k <- length(x_new) + 1
   mu <- sg <- numeric(k)
@@ -121,13 +107,11 @@ forecast_path <- function(m, x_window, x_new) {
   list(mu = mu, sigma = sg)
 }
 
-## Semi-parametric margin: GPD tails + Gaussian-kernel centre (spd package)
 fit_spd <- function(z) spdfit(z, upper = 1 - CFG$tail, lower = CFG$tail,
                               tailfit = "GPD", type = "mle",
                               kernelfit = "normal", information = "observed")
 clamp <- function(u) pmin(pmax(u, 1e-6), 1 - 1e-6)
 
-## ---------- 3. Copulas ------------------------------------------------
 FAMILIES <- c("Gaussian", "Student-t", "Clayton", "Frank", "Gumbel")
 
 make_pd <- function(S) {
@@ -149,7 +133,7 @@ fit_copula <- function(U, family) {
     return(list(cop = cop, ll = ll(cop), npar = p * (p - 1) / 2,
                 par = c(avg_rho = mean(P2p(S)))))
   }
-  if (family == "Student-t") {          # Sigma from Kendall's tau, nu by profile ML
+  if (family == "Student-t") {
     S <- make_pd(sin(pi / 2 * pcaPP::cor.fk(U)))
     mk <- function(nu) tCopula(P2p(S), dim = p, dispstr = "un", df = nu, df.fixed = TRUE)
     o <- optimize(function(v) ll(mk(v)), c(2.5, 60), maximum = TRUE, tol = 0.05)
@@ -165,7 +149,6 @@ fit_copula <- function(U, family) {
   list(cop = mk(o$maximum), ll = o$objective, npar = 1, par = c(theta = o$maximum))
 }
 
-## ---------- 4. Allocation rules --------------------------------------
 w_clean <- function(w) { w[w < 1e-8] <- 0; w / sum(w) }
 
 w_gmv <- function(S) {
@@ -174,7 +157,6 @@ w_gmv <- function(S) {
                    cbind(1, diag(p)), c(1, rep(0, p)), meq = 1)$solution)
 }
 
-## maximum Sharpe ratio (risk-free rate 0); GMV if no asset has positive mean
 w_cet <- function(mu, S) {
   p <- length(mu)
   if (max(mu) <= 1e-8) return(w_gmv(S))
@@ -183,8 +165,7 @@ w_cet <- function(mu, S) {
   w_clean(y)
 }
 
-## Rockafellar-Uryasev minimum CVaR, solved by cutting planes (exact LP
-## solution, far faster than one constraint per scenario)
+# min CVaR by cutting planes, much faster than the full LP
 w_mincvar <- function(X, beta = CFG$beta, w0 = NULL, tol = 1e-4, itmax = 300) {
   p <- ncol(X); m <- max(1, round(nrow(X) * (1 - beta)))
   w <- if (is.null(w0)) rep(1 / p, p) else w0
@@ -197,7 +178,6 @@ w_mincvar <- function(X, beta = CFG$beta, w0 = NULL, tol = 1e-4, itmax = 300) {
     val <- mean(loss[worst])
     if (val < best) { best <- val; wbest <- w }
     G <- rbind(G, -colMeans(X[worst, , drop = FALSE]))
-    ## variables: w (p), z+, z-    minimise z subject to z >= G w
     A <- rbind(c(rep(1, p), 0, 0), cbind(-G, 1, -1))
     s <- lp("min", c(rep(0, p), 1, -1), A, c("=", rep(">=", nrow(G))), c(1, rep(0, nrow(G))))
     if (s$status != 0) break
@@ -213,10 +193,9 @@ weights_for <- function(X, prev = NULL) {
   rbind(GMV = w_gmv(S), MinCVaR = w_mincvar(X, w0 = prev), CET = w_cet(mu, S))
 }
 
-## ---------- 5. Rolling-window back-test -------------------------------
 MARG <- c("ARMA-GARCH-EVT", "GARCH-EVT", "GARCH-STD")
 MODELS <- c("Historical", as.vector(t(outer(MARG, FAMILIES, paste))))
-oos <- (CFG$window + 1):n               # out-of-sample days
+oos <- (CFG$window + 1):n
 blocks <- split(oos, ceiling(seq_along(oos) / CFG$refit))
 
 run_block <- function(b) {
@@ -226,14 +205,12 @@ run_block <- function(b) {
   k <- length(days)
   W <- array(0, c(k, length(MODELS), 3, d),
              dimnames = list(NULL, MODELS, OPT, names_short))
-  ## historical benchmark: re-optimised every day on the last 1260 returns
   prev <- NULL
   for (i in 1:k) {
     X <- R[(days[i] - CFG$window):(days[i] - 1), ]
     W[i, "Historical", , ] <- weights_for(X, prev)
     prev <- W[i, "Historical", "MinCVaR", ]
   }
-  ## marginals
   fits <- lapply(SPECS, function(sp) lapply(1:d, function(j) fit_garch(R[win, j], sp)))
   paths <- lapply(fits, function(f) lapply(1:d, function(j)
     forecast_path(f[[j]], R[win, j], R[days[-k], j])))
@@ -257,7 +234,7 @@ run_block <- function(b) {
     for (fam in FAMILIES) {
       cf <- fit_copula(U, fam)
       V <- clamp(rCopula(CFG$nsim, cf$cop))
-      Z <- sapply(1:d, function(j) inv(V[, j], j))     # simulated residuals
+      Z <- sapply(1:d, function(j) inv(V[, j], j))
       name <- paste(mg, fam); prev <- NULL
       for (i in 1:k) {
         X <- sweep(sweep(Z, 2, sig[i, ], "*"), 2, mu[i, ], "+")
@@ -298,18 +275,16 @@ W <- array(0, c(length(oos), length(MODELS), 3, d),
 for (r in res) W[match(r$days, oos), , , ] <- r$W
 failures <- sum(sapply(res, `[[`, "failures"))
 
-## ---------- 6. Portfolio returns and rebalancing ----------------------
 od <- dates[oos]; Ro <- R[oos, ]
 ym <- format(od, "%Y"); mo <- as.integer(format(od, "%m"))
 period <- list(
   daily = seq_along(od), weekly = format(od, "%G-%V"), monthly = format(od, "%Y-%m"),
   quarterly = paste(ym, (mo - 1) %/% 3), semiannually = paste(ym, (mo - 1) %/% 6),
   annually = ym)
-## index of the day whose weights are in force (first day of each period)
 hold <- lapply(period, function(g) match(g, g))
 FREQ <- names(period)
 
-ann_stats <- function(r, turn) {        # r: daily percent log returns
+ann_stats <- function(r, turn) {
   s <- exp(r / 100) - 1
   wealth <- 100 * cumprod(1 + s)
   c(AnnRet = unname(100 * (tail(wealth / 100, 1)^(252 / length(r)) - 1)),
@@ -320,8 +295,7 @@ ann_stats <- function(r, turn) {        # r: daily percent log returns
     NetWealth = unname(tail(100 * cumprod(1 + s - CFG$cost * turn), 1)))
 }
 
-## weights drift with prices between rebalancings are ignored (target weights
-## are restored daily), so turnover counts only changes of the target
+# ignores weight drift between rebalancing dates
 port <- function(model, opt, freq) {
   w <- W[hold[[freq]], model, opt, ]
   r <- 100 * log1p(rowSums(w * (exp(Ro / 100) - 1)))
@@ -339,16 +313,14 @@ ref_stats <- rbind(
   "Equal weight (1/N)" = ann_stats(100 * log1p(rowMeans(exp(Ro / 100) - 1)), rep(0, length(od))),
   "NIFTY 50 index"     = ann_stats(replace(idx_ret[oos], is.na(idx_ret[oos]), 0), rep(0, length(od))))
 
-## ---------- 7. Regressions (paper eq. 25, Table 5) --------------------
 reg <- list()
 for (o in OPT) for (y in c("SD", "P1", "P99")) {
   g <- grid[grid$opt == o, ]
   g$model <- factor(g$model, levels = MODELS)
-  g$freq  <- factor(g$freq, levels = rev(FREQ))    # reference: annually
+  g$freq  <- factor(g$freq, levels = rev(FREQ))
   reg[[paste(o, y)]] <- lm(reformulate(c("model", "freq"), y), data = g)
 }
 
-## ---------- 8. LaTeX tables -------------------------------------------
 tex <- function(x) gsub("&", "\\\\&", gsub("_", "\\\\_", x))
 fmt <- function(x, k = 3) formatC(x, format = "f", digits = k)
 write_tab <- function(file, M, caption, label, note = NULL, size = "\\small", align = NULL) {
@@ -364,7 +336,6 @@ write_tab <- function(file, M, caption, label, note = NULL, size = "\\small", al
                "\\end{table}"), file)
 }
 
-## 8.1 descriptive statistics
 desc <- t(apply(R, 2, function(x) {
   z <- (x - mean(x)) / sqrt(mean((x - mean(x))^2))
   S <- mean(z^3); K <- mean(z^4) - 3
@@ -376,7 +347,6 @@ write_tab("output/tab_desc.tex",
                      JB = fmt(desc[, 5], 0), check.names = FALSE),
           "Descriptive statistics of daily log returns", "tab:desc")
 
-## 8.2 full-sample GARCH and EVT estimates, copula fits
 full <- lapply(SPECS, function(sp) lapply(1:d, function(j) fit_garch(R[, j], sp)))
 g <- full$garch; a <- full$arma
 pick <- function(L, k) fmt(sapply(L, `[[`, k))
@@ -414,7 +384,6 @@ write_tab("output/tab_copula.tex",
           "Full-sample copula fits to the GARCH--EVT probability transforms", "tab:copfit",
           align = "llrrr")
 
-## 8.3 performance (daily rebalancing), one table per optimiser
 onames <- c(GMV = "GMV", MinCVaR = "Min-CVaR", CET = "CET")
 for (o in OPT) {
   g1 <- grid[grid$opt == o & grid$freq == "daily", ]
@@ -430,7 +399,6 @@ for (o in OPT) {
             note = "Return: annualised, \\%. SD, P1, P99: daily, \\%. Max DD: maximum drawdown, \\%. Wealth: value of an initial 100. Turnover: annual, in units of portfolio value. Net wealth: after 10 basis points per unit traded.")
 }
 
-## 8.4 regression table, split by optimiser so that it fits the page
 stars <- function(p) ifelse(p < .01, "***", ifelse(p < .05, "**", ifelse(p < .1, "*", "")))
 terms_lab <- c(paste0("model", MODELS[-1]), paste0("freq", rev(FREQ)[-1]), "(Intercept)")
 row_lab <- c(MODELS[-1], paste("Rebalancing", rev(FREQ)[-1]), "Constant")
@@ -441,7 +409,7 @@ for (o in OPT) {
   })
   M <- data.frame(Term = row_lab, SD = cols[[1]], P1 = cols[[2]], P99 = cols[[3]])
   M <- rbind(M, c("$R^2$", sapply(c("SD", "P1", "P99"), function(y) fmt(summary(reg[[paste(o, y)]])$r.squared))))
-  body <- apply(M, 1, paste, collapse = " & ")     # cells already contain LaTeX
+  body <- apply(M, 1, paste, collapse = " & ")
   writeLines(c("\\begin{table}[H]", "\\centering\\footnotesize",
                sprintf("\\caption{Regression of risk measures on modelling choices, %s portfolios (96 strategies)}\\label{tab:reg%s}", onames[o], o),
                "\\begin{tabular}{lrrr}", "\\toprule", "Term & SD & P1 & P99 \\\\", "\\midrule",
@@ -450,7 +418,6 @@ for (o in OPT) {
                "\\end{table}"), sprintf("output/tab_reg_%s.tex", o))
 }
 
-## ---------- 9. Figures ------------------------------------------------
 pdf("output/fig_returns.pdf", 9, 10)
 par(mfrow = c(5, 2), mar = c(2.5, 3.5, 2, 1))
 for (j in 1:d) plot(dates, R[, j], type = "l", main = names_short[j], xlab = "", ylab = "%")
@@ -469,7 +436,6 @@ for (o in OPT) {
   invisible(dev.off())
 }
 
-## ---------- 10. Text of the results, built from the numbers -----------
 dg <- grid[grid$freq == "daily", ]
 val <- function(o, m, k) dg[dg$opt == o & dg$model == m, k]
 fc <- MODELS[-1]
